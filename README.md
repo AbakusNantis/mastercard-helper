@@ -1,69 +1,61 @@
 # Belegübersicht
 
-Lokale Browseroberfläche für fehlende Belege zu Mastercard-Abrechnungen und Bankbewegungen. Alle Arbeitsdaten liegen in Excel-Dateien unter `data/`.
+Lokale Verwaltung fehlender Belege für Mastercard-Abrechnungen und Bankbewegungen. Die Daten liegen in Excel-Dateien. Die Python-Bibliothek funktioniert ohne Streamlit; die Browseroberfläche verwendet dieselben Funktionen.
 
-## Einrichtung mit Poetry
+## Einrichtung und Start
 
-Voraussetzung: Python 3.12 und Poetry 2.x.
+Voraussetzung: Python 3.12 und Poetry 2.x. Im Projektordner:
 
 ```powershell
 poetry install
-poetry run python start.py
+poetry run python -m mastercard_helper
 ```
 
-Falls Poetry noch nicht installiert ist, kann es ohne globale Installation über uv ausgeführt werden:
+Für VSCode `start.py` öffnen und den Python-Play-Button drücken oder **Belegübersicht starten** auswählen. Der Starter verwendet `.venv` im Projektordner, auch wenn VSCode einen anderen Python-Interpreter ausgewählt hat. Der Browser öffnet sich erst nach dem Serverstart. Im Terminal mit Strg+C beenden.
+
+Poetry verwendet eine lokale `.venv` und installiert das Paket aus `src/mastercard_helper`. Nach dem Strukturumbau muss einmal `poetry install` ausgeführt werden. Es gibt keine zweite Implementierung im Projektstamm.
+
+Ist Poetry noch nicht installiert, kann es über uv aufgerufen werden:
 
 ```powershell
 uv --cache-dir .cache/uv tool run --from poetry poetry install
-uv --cache-dir .cache/uv tool run --from poetry poetry run python start.py
+uv --cache-dir .cache/uv tool run --from poetry poetry run python -m mastercard_helper
 ```
 
-Poetry legt die Projektumgebung in `.venv` an. In VSCode `start.py` öffnen und oben den Python-Play-Button drücken. Alternativ die Startkonfiguration **Belegübersicht starten** verwenden. Der Launcher nutzt automatisch die Projektumgebung und öffnet den Browser, sobald der lokale Server bereit ist. Zum Beenden im Terminal Strg+C drücken.
+## Tägliche Nutzung
 
-## PDFs importieren
+1. Für den PDF-Import einmalig `config.example.toml` nach `config.toml` kopieren und die lokalen Pfade eintragen. Eine vorhandene `config.toml` behalten. Ohne Importkonfiguration funktionieren Bearbeitung und Export weiterhin.
+2. PDFs in `data/eingang` ablegen, in der Oberfläche **PDFs importieren** öffnen und den Import starten. Fortschritt und Fehler erscheinen dort. Anschließend die Abrechnungsauswahl aktualisieren.
+3. Oben eine alphabetisch sortierte Abrechnung auswählen. Prüfhinweise mit der ursprünglichen PDF abgleichen. Eine erfolgreiche Erkennung garantiert keine korrekten Buchungsdaten.
+4. Status, Person, Notiz oder Buchungsdaten bearbeiten. **Änderungen speichern** schreibt den Entwurf nach Excel. Vor dem Schließen oder Neuladen des Browser-Tabs speichern.
+5. Unter **Fehlende Belege je Person exportieren** eine Person und die Abrechnungen auswählen. Der Export enthält ausschließlich gespeicherte Zuweisungen mit Status offen oder angefragt.
 
-1. PDFs in `data/eingang` ablegen; der Ordner wird beim ersten Start erzeugt.
-2. In **PDFs importieren** auf **Eingangsordner importieren** klicken.
-3. Nach Abschluss **Abrechnungsauswahl aktualisieren** drücken.
-4. Oben die Abrechnung auswählen und die Prüfhinweise kontrollieren.
+Status und Person sind unabhängig. Erledigt ist grün; angefragt und offene Zuweisungen sind orange; offen ohne Zuweisung ist rot. Die Tabellenfelder öffnen mit einem Klick. Alle gefilterten Zeilen werden ohne inneres vertikales Scrollfenster angezeigt. Das Standarddesign ist hell.
 
-Die vorhandenen Beispieldateien unter `prototype-data` werden nicht automatisch importiert. Sie können zum Ausprobieren in den Eingangsordner kopiert werden. Identische PDFs werden übersprungen, unabhängig vom Dateinamen. Jede andere PDF wird als eigene Liste aufgenommen. Quelldateien bleiben unverändert.
+**Alle Buchungen auf erledigt setzen** benötigt eine zusätzliche Bestätigung und betrifft die ganze ausgewählte Abrechnung, einschließlich ausgefilterter Buchungen. Personen und Notizen bleiben erhalten. Anschließend speichern; bis dahin können Änderungen verworfen werden.
 
-`config.toml` enthält den vorhandenen Qwen-Modellpfad, OCR-Modellpfad, den Nantislib-Quellpfad und den Python-Interpreter der bereits eingerichteten Nantislib-GPU-Umgebung. Nur der Import läuft in dieser Umgebung; Poetry verwaltet die Oberfläche und Tests. Das Nantislib-Repository wird nicht verändert. Für Scans und unbekannte Layouts benötigt der Reader die funktionierende NVIDIA-/CUDA-Umgebung. Während der Verarbeitung werden keine Modelle heruntergeladen.
+Neue Personenlisten enthalten Sebastian, Henrik und Basti. Bestehende Listen werden nicht verändert. Weitere Personen lassen sich über die Oberfläche oder die Python-Schnittstelle ergänzen.
 
-Der Import läuft im Hintergrund und kann mehrere Minuten dauern. Fehler und Fortschritt erscheinen im Protokoll. Unvollständig verarbeitete PDFs werden nicht aufgenommen. Erkannte Buchungen mit Prüfproblemen werden samt Prüfhinweisen übernommen; diese müssen anhand des Originals kontrolliert werden. Ein erfolgreicher Import garantiert keine fehlerfreie Erkennung.
+## Nutzung ohne Browser
 
-## Bearbeitung und Export
+```python
+from pathlib import Path
+from mastercard_helper import ReceiptService
 
-Die Abrechnungsauswahl liegt oben, die Tabelle darunter. Status und Person sind unabhängig: **offen**, **angefragt**, **erledigt** sowie optional Sebastian, Henrik oder eine ergänzte Person. Neue Buchungen starten offen. Auch Gutschriften und Sammelabbuchungen werden nicht automatisch erledigt.
-
-Status und Person lassen sich direkt mit einem einfachen Klick auf das Auswahlfeld öffnen. Die Tabelle behält bei Änderungen ihre Scrollposition und die bestehenden Eingabefelder bei.
-
-Die Tabelle zeigt alle gefilterten Buchungszeilen ohne eigenes vertikales Scrollfenster. Standardmäßig wird das helle Design verwendet. Der Status ist grün für erledigt, orange für angefragt oder eine noch offene Zuweisung und rot für offen ohne Zuweisung. Eine ausgewählte Person wird orange markiert; erledigte Buchungen behalten ihren grünen Status.
-
-**Alle Buchungen auf erledigt setzen** setzt nach einer zusätzlichen Bestätigung sämtliche Buchungen der ausgewählten Abrechnung auf erledigt, einschließlich ausgefilterter Zeilen. Personen und Notizen bleiben erhalten. Anschließend **Änderungen speichern** klicken; bis dahin können die Änderungen verworfen werden.
-
-Datum, Text und Beträge können in der Tabelle korrigiert werden. Datumsangaben werden als `JJJJ-MM-TT` dargestellt. Originalwerte und Prüfhinweise bleiben in den ursprünglichen Excel-Blättern erhalten. Änderungen explizit speichern. Beim Abrechnungswechsel bietet die Oberfläche Speichern oder Verwerfen an. Vor Browser-Refresh, Schließen des Tabs oder Beenden der Anwendung speichern; ungespeicherte Änderungen liegen nur in der Browsersitzung.
-
-Der Personenexport enthält ausschließlich gespeicherte, zugewiesene und noch nicht erledigte Buchungen. Standardmäßig sind alle Abrechnungen ausgewählt. Die heruntergeladene Excel-Datei kann anschließend weitergegeben werden; die Anwendung versendet nichts.
-
-Die Excel-Dateien nicht gleichzeitig außerhalb der Anwendung bearbeiten. Ist eine Datei in Excel gesperrt, Excel schließen und das Speichern erneut versuchen. Alle Änderungen bleiben bei einem Speicherfehler in der Oberfläche erhalten.
-
-## Daten und Tests
-
-- `data/verwaltung.xlsx`: Personen und Abrechnungsverzeichnis.
-- `data/abrechnungen/<ID>.xlsx`: Nantislib-Originalblätter und zusätzliches Blatt `Bearbeitung` mit stabilen Buchungs-IDs und Korrekturen.
-- `data/eingang`: ursprüngliche PDFs.
-
-Den gesamten Ordner `data` regelmäßig sichern. Private PDFs und Laufzeitdaten sind von Git ausgeschlossen. Die Anwendung bindet ausschließlich an `127.0.0.1` und ist für lokale Einzelnutzung vorgesehen.
-
-```powershell
-poetry run pytest
+service = ReceiptService(Path("data"))
+for statement in service.list_statements():
+    rows, issues = service.read_statement(statement["ID"])
+    print(statement["Name"], service.open_count(rows), "offene Buchungen")
 ```
 
-Den zusätzlichen Browser-Test mit installiertem Microsoft Edge unter PowerShell starten:
+Alle fachlichen Funktionen stehen auch für Skripte und spätere KPI-Auswertungen bereit. Die Oberfläche speichert lediglich den aktuellen Entwurf in ihrer Sitzung und stellt Ergebnisse dar.
 
-```powershell
-$env:RUN_BROWSER_TESTS = "1"
-poetry run pytest tests/test_browser.py
-```
+## Dokumentation
+
+- [Python-Schnittstelle](docs/python-api.md): Bearbeiten, Filtern, Speichern, Exportieren und PDF-Import ohne Oberfläche.
+- [Architektur](docs/architecture.md): Verantwortlichkeiten, Datenfluss und Ansatzpunkt für spätere KPIs.
+- [Daten und Betrieb](docs/data-and-operations.md): Excel-Format, Konfiguration, Sicherung und Fehlersuche.
+- [Entwicklung und Tests](docs/development.md): Paketinstallation, Prüfungen und optionale Integrationstests.
+- [Bereinigungsprotokoll](docs/cleanup.md): Entfernte Altlasten und Umgang mit generierten Dateien.
+
+Standardprüfung: `poetry run pytest`. Browser- und GPU-Tests werden ausdrücklich ausgewählt; sie gehören nicht zum normalen Testlauf. Die Anwendung ist für lokale Einzelnutzung auf `127.0.0.1` vorgesehen.

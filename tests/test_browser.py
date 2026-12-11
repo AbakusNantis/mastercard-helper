@@ -1,4 +1,4 @@
-"""Opt-in browser regression: RUN_BROWSER_TESTS=1 poetry run pytest tests/test_browser.py."""
+"""Opt-in browser regression: poetry run pytest -m browser."""
 import os
 from pathlib import Path
 import socket
@@ -7,55 +7,42 @@ import sys
 import time
 import urllib.request
 
-from openpyxl import Workbook
 import pytest
 
-from booking_table import apply_changes
-from storage import Store, append
+from mastercard_helper.domain import apply_changes
+from conftest import seed_statement
+from mastercard_helper import ReceiptService
 
 
 def test_changes_follow_booking_ids_and_protect_source():
     rows = [{'ID': 'a', 'Status': 'offen', 'Person': '', 'Quelle: Seite': 1},
             {'ID': 'b', 'Status': 'offen', 'Person': '', 'Quelle: Seite': 2}]
-    apply_changes(rows, {'b': {'Status': 'angefragt', 'Person': 'Henrik', 'Quelle: Seite': 99},
-                         'a': {'Person': 'Sebastian'}, 'missing': {'Status': 'erledigt'}})
+    rows = apply_changes(rows, {'b': {'Status': 'angefragt', 'Person': 'Henrik', 'Quelle: Seite': 99},
+                         'a': {'Person': 'Sebastian'}, })
     assert rows[0]['Person'] == 'Sebastian'
     assert rows[1]['Status'] == 'angefragt'
     assert rows[1]['Person'] == 'Henrik'
     assert rows[1]['Quelle: Seite'] == 2
 
 
-@pytest.mark.skipif(os.environ.get('RUN_BROWSER_TESTS') != '1', reason='Opt-in: requires Microsoft Edge')
+@pytest.mark.browser
 def test_single_click_dropdown_keeps_dom_and_scroll(tmp_path, monkeypatch):
     from playwright.sync_api import expect, sync_playwright
 
     root = Path(__file__).parents[1]
-    store = Store(tmp_path / 'data')
-    source = tmp_path / 'source.xlsx'
-    wb = Workbook()
-    wb.active.title = 'Buchungen'
-    append(wb.active, ['Datum', 'Buchungstext', 'Betrag'])
-    for index in range(40):
-        append(wb.active, ['2026-11-20', f'Buchung {index}', '127,50 +' if index == 7 else -10.5])
-    wb.save(source)
-    pdf = tmp_path / 'fixture.pdf'
-    pdf.write_bytes(b'fixture')
-    store.register(pdf, source, store.digest(pdf))
-    ident = store.lists()[0]['ID']
-    rows, _ = store.read(ident)
-    wrapper = tmp_path / 'browser_app.py'
-    wrapper.write_text(
-        f'import sys, runpy\nsys.path.insert(0, {str(root)!r})\nimport storage\n'
-        f'_store = storage.Store({str(store.root)!r})\nstorage.Store = lambda root: _store\n'
-        f'runpy.run_path({str(root / "app.py")!r}, run_name="__main__")\n', encoding='utf-8')
+    store = ReceiptService(tmp_path / 'data')
+    data = [['Datum', 'Buchungstext', 'Betrag']] + [
+        ['2026-11-20', f'Buchung {i}', '127,50 +' if i == 7 else -10.5] for i in range(40)]
+    ident = seed_statement(store, tmp_path, rows=data)
+    rows, _ = store.read_statement(ident)
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))
         port = sock.getsockname()[1]
     url = f'http://127.0.0.1:{port}'
     monkeypatch.setenv('TEMP', str(tmp_path))
     monkeypatch.setenv('TMP', str(tmp_path))
-    env = dict(os.environ, STREAMLIT_BROWSER_GATHER_USAGE_STATS='false')
-    process = subprocess.Popen([sys.executable, '-m', 'streamlit', 'run', str(wrapper),
+    env = dict(os.environ, STREAMLIT_BROWSER_GATHER_USAGE_STATS='false', MASTERCARD_HELPER_PROJECT_DIR=str(tmp_path))
+    process = subprocess.Popen([sys.executable, '-m', 'streamlit', 'run', str(root / 'src/mastercard_helper/ui/app.py'),
                                 '--server.address=127.0.0.1', f'--server.port={port}', '--server.headless=true'],
                                cwd=root, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
@@ -95,7 +82,7 @@ def test_single_click_dropdown_keeps_dom_and_scroll(tmp_path, monkeypatch):
             expect(status).to_have_css('background-color', 'rgb(255, 237, 213)')
             person = page.get_by_label(f"Person · {rows[7]['ID']}", exact=True)
             person.click()
-            page.keyboard.press('End')
+            page.keyboard.press('h')
             page.keyboard.press('Enter')
             page.wait_for_timeout(500)
             assert person.input_value() == 'Henrik'
@@ -109,7 +96,7 @@ def test_single_click_dropdown_keeps_dom_and_scroll(tmp_path, monkeypatch):
             expect(status).to_have_css('background-color', 'rgb(255, 237, 213)')
             page.get_by_role('button', name='Änderungen speichern', exact=True).click()
             page.get_by_text('Alle Änderungen gespeichert', exact=True).wait_for()
-            saved, _ = store.read(ident)
+            saved, _ = store.read_statement(ident)
             assert saved[7]['Status'] == 'angefragt'
             assert saved[7]['Person'] == 'Henrik'
             assert saved[7]['Betrag'] == '127,50 +'

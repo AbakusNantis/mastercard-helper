@@ -1,0 +1,7 @@
+# Copy to config.toml (ignored by Git). Relative paths use the project directory.
+# Only PDF import needs this configuration; tracking and exports work without it.
+[import]
+python = 'C:\path\to\nantislib\.venv-pdf\Scripts\python.exe'
+library = 'C:\path\to\nantislib\src'
+model = 'D:\models\Qwen3-VL-4B-Instruct'
+ocr = 'C:\path\to\nantislib\.statement-work\models\latin_PP-OCRv3_rec_mobile.onnx'

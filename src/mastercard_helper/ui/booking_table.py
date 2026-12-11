@@ -1,9 +1,9 @@
 """Stable HTML controls: native selects open on the first click."""
-from pathlib import Path
+from importlib.resources import files
 
 import streamlit as st
 
-ASSETS = Path(__file__).parent / 'table_assets'
+ASSETS = files('mastercard_helper.ui').joinpath('assets')
 table_component = st.components.v2.component(
     'booking_table',
     html='<div class="booking-scroll"><table aria-label="Buchungen"></table></div>',
@@ -12,22 +12,12 @@ table_component = st.components.v2.component(
 )
 
 
-def apply_changes(rows, changes):
-    by_id = {r['ID']: r for r in rows}
-    for ident, fields in (changes or {}).items():
-        if ident not in by_id:
-            continue
-        for name, value in fields.items():
-            if name in by_id[ident] and name != 'ID' and not name.startswith('Quelle:') and name != 'Prüfhinweise':
-                by_id[ident][name] = value
-
-
-def render_table(rows, people, statuses, key):
+def render_table(rows, people, statuses, key, on_change):
     columns = ['Status', 'Person', 'Notiz'] + [c for c in rows[0] if c not in ['ID', 'Status', 'Person', 'Notiz']]
     numeric = [c for c in columns if any(isinstance(r.get(c), (int, float)) for r in rows)]
 
     def changed():
-        apply_changes(st.session_state.draft, st.session_state[key].get('changes'))
+        on_change(st.session_state[key].get('changes'))
 
     return table_component(
         data={'rows': rows, 'columns': columns, 'people': people, 'statuses': statuses, 'numeric': numeric},

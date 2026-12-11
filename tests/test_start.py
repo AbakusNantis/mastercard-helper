@@ -1,10 +1,10 @@
 import subprocess
 import threading
 
-import start
+from mastercard_helper import launcher as start
 
 
-def test_real_server_opens_browser_after_health_check(monkeypatch):
+def test_real_server_opens_browser_after_health_check(monkeypatch, tmp_path):
     processes = []
     urls = []
     popen = subprocess.Popen
@@ -21,7 +21,7 @@ def test_real_server_opens_browser_after_health_check(monkeypatch):
         processes[0].terminate()
     monkeypatch.setattr(start.subprocess, 'Popen', record_process)
     monkeypatch.setattr(start.webbrowser, 'open', open_browser)
-    start.main()
+    start.main(project_dir=tmp_path)
     assert len(urls) == 1
     assert urls[0].startswith('http://127.0.0.1:')
     assert processes[0].poll() is not None

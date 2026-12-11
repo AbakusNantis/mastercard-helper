@@ -2,17 +2,14 @@
 name = "mastercard-helper"
 version = "0.1.0"
 description = "Lokale Excel-basierte Übersicht fehlender Belege"
+readme = "README.md"
 authors = [{name = "Enari"}]
-dynamic = ["dependencies", "requires-python"]
+requires-python = ">=3.12,<3.13"
+dependencies = ["streamlit>=1.53,<2", "openpyxl>=3.1,<4"]
 
 [tool.poetry]
-package-mode = false
-
-[tool.poetry.dependencies]
-python = ">=3.12,<3.13"
-streamlit = ">=1.53,<2"
-openpyxl = ">=3.1,<4"
-pandas = ">=2.2,<3"
+packages = [{include = "mastercard_helper", from = "src"}]
+include = [{path = "docs", format = "sdist"}]
 
 [tool.poetry.group.dev.dependencies]
 pytest = ">=8,<10"
@@ -24,4 +21,5 @@ build-backend = "poetry.core.masonry.api"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["."]
+addopts = "-m 'not browser and not pdf'"
+markers = ["browser: real Microsoft Edge browser regression", "pdf: local Nantislib/GPU integration"]

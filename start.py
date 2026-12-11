@@ -1,49 +1,25 @@
-"""In VSCode öffnen und mit dem Python-Play-Button starten."""
+"""VSCode Play entry point; all application code lives in src/mastercard_helper."""
 from pathlib import Path
-import os
-import socket
 import subprocess
 import sys
-import threading
-import time
-import urllib.request
-import webbrowser
-
-ROOT = Path(__file__).resolve().parent
 
 
 def main():
-    python = ROOT / '.venv' / 'Scripts' / 'python.exe'
-    if not python.exists():
+    root = Path(__file__).resolve().parent
+    python = root / '.venv' / ('Scripts/python.exe' if sys.platform == 'win32' else 'bin/python')
+    if not python.is_file():
         raise SystemExit('Bitte zuerst im Projektordner ausführen: poetry install')
-    with socket.socket() as sock:
-        sock.bind(('127.0.0.1', 0))
-        port = sock.getsockname()[1]
-    url = f'http://127.0.0.1:{port}'
-    env = dict(os.environ, STREAMLIT_BROWSER_GATHER_USAGE_STATS='false')
-    process = subprocess.Popen([str(python), '-m', 'streamlit', 'run', str(ROOT / 'app.py'),
-                                '--server.address=127.0.0.1', f'--server.port={port}',
-                                '--server.headless=true', '--browser.gatherUsageStats=false'], cwd=ROOT, env=env)
-
-    def open_browser():
-        for _ in range(120):
-            if process.poll() is not None:
-                return
-            try:
-                with urllib.request.urlopen(url + '/_stcore/health', timeout=1) as response:
-                    if response.status == 200:
-                        webbrowser.open(url)
-                        return
-            except OSError:
-                time.sleep(.5)
-    threading.Thread(target=open_browser, daemon=True).start()
+    process = subprocess.Popen([str(python), '-m', 'mastercard_helper'], cwd=root)
     try:
-        process.wait()
+        return process.wait()
     except KeyboardInterrupt:
-        process.terminate()
-        process.wait()
-    return process.returncode
+        # The console signal is also delivered to the package launcher, which stops its server.
+        try:
+            return process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            process.terminate()
+            return process.wait()
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    raise SystemExit(main())
