@@ -1,14 +1,17 @@
 .booking-scroll { overflow-x: auto; overflow-y: hidden; overflow-anchor: none; }
-table { border-collapse: separate; border-spacing: 0; width: 100%; font: 14px var(--st-font, sans-serif); color: var(--st-text-color); }
-th { position: sticky; top: 0; z-index: 1; background: var(--st-secondary-background-color, #f0f2f6); text-align: left; white-space: nowrap; }
-th, td { padding: 6px 8px; border-bottom: 1px solid var(--st-border-color, #ddd); vertical-align: top; }
-input, select { box-sizing: border-box; font: inherit; color: inherit; background: var(--st-background-color, white); border: 1px solid var(--st-border-color, #bbb); border-radius: 4px; min-height: 34px; padding: 5px 8px; }
-select { min-width: 130px; cursor: pointer; }
-input { width: 190px; }
-input[type=number] { width: 130px; }
-td[data-column=Notiz] input { width: 230px; }
+table { table-layout: fixed; border-collapse: separate; border-spacing: 0; font: 14px var(--st-font, sans-serif); color: var(--st-text-color); }
+th { position: sticky; top: 0; z-index: 3; background: var(--st-secondary-background-color, #f0f2f6); text-align: left; white-space: normal; }
+th, td { box-sizing: border-box; padding: 6px; border-bottom: 1px solid var(--st-border-color, #ddd); vertical-align: top; }
+td[data-pinned] { position: sticky; z-index: 2; background: var(--st-background-color, white); }
+th[data-pinned] { z-index: 4; }
+input, select { box-sizing: border-box; width: 100%; min-width: 0; font: inherit; color: inherit; background: var(--st-background-color, white); border: 1px solid var(--st-border-color, #bbb); border-radius: 4px; min-height: 34px; padding: 5px 6px; }
+select { cursor: pointer; }
+td[data-column="Betrag in EUR"] input { width: calc(100% - 19px); }
+.eur-check { display: inline-block; width: 19px; text-align: center; color: #166534; }
+.eur-error { display: block; color: #991b1b; white-space: normal; overflow-wrap: anywhere; font-size: 12px; }
+input[aria-invalid=true] { border-color: #b91c1c; }
 input:focus, select:focus { outline: 2px solid var(--st-primary-color, #ff4b4b); outline-offset: 1px; }
-.readonly { min-width: 110px; max-width: 300px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.readonly { white-space: pre-wrap; overflow-wrap: anywhere; }
 select[data-color=red] { background: #fee2e2; color: #991b1b; border-color: #f87171; }
 select[data-color=orange] { background: #ffedd5; color: #9a3412; border-color: #fb923c; }
 select[data-color=green] { background: #dcfce7; color: #166534; border-color: #4ade80; }

@@ -1,5 +1,10 @@
 # Copy to config.toml (ignored by Git). Relative paths use the project directory.
 # Only PDF import needs this configuration; tracking and exports work without it.
+[paths]
+mastercard = 'data/mastercard'
+kontoauszuege = 'data/kontoauszuege'
+datev_export = 'data/datev_export' # Input exported from DATEV; not processed yet.
+
 [import]
 python = 'C:\path\to\nantislib\.venv-pdf\Scripts\python.exe'
 library = 'C:\path\to\nantislib\src'

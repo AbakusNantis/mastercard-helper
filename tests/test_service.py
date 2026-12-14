@@ -92,4 +92,26 @@ def test_existing_people_are_not_overwritten(service):
     wb.save(service.store.catalog)
     wb.close()
     from mastercard_helper import ReceiptService
-    assert ReceiptService(service.data_dir).list_people() == ['Sebastian', 'Henrik']
+    reopened = ReceiptService(service.data_dir)
+    assert reopened.store.people() == ['Sebastian', 'Henrik']
+    assert reopened.list_people() == ['Sebastian', 'Henrik', 'Bastian']
+
+
+def test_own_receipt_assigns_bastian_and_persists(service, tmp_path):
+    ident = seed_statement(service, tmp_path)
+    rows, _ = service.read_statement(ident)
+    edited = service.apply_changes(rows, {rows[0]['ID']: {'Status': 'Eigenbeleg', 'Person': 'Henrik'}})
+    assert rows[0]['Person'] == ''
+    assert edited[0]['Person'] == 'Bastian'
+    assert service.open_count(edited) == 1
+    reassigned = service.apply_changes(edited, {rows[0]['ID']: {'Person': 'Sebastian'}})
+    assert reassigned[0]['Person'] == 'Bastian'
+    # Direct API callers get the same automatic assignment without apply_changes.
+    rows[0].update(Status='Eigenbeleg', Person='')
+    service.save_statement(ident, rows)
+    saved, _ = service.read_statement(ident)
+    assert saved[0]['Status'] == 'Eigenbeleg' and saved[0]['Person'] == 'Bastian'
+    assert service.export_missing_receipts('Bastian', [ident])[1] == 0
+    completed = service.complete_all(saved)
+    assert completed[0]['Person'] == 'Bastian'
+    service.save_statement(ident, completed)

@@ -24,9 +24,11 @@ Die Oberfläche verwendet `ReceiptService`. Sie enthält keine eigene Filterlogi
 
 Ein Bestätigungsdialog ist Aufgabe der Oberfläche. Die Fachfunktion `complete_all` benötigt keinen Browserdialog: Sie liefert einen neuen Entwurf und speichert nicht. Ein Skript darf sie deshalb ebenfalls verwenden und selbst entscheiden, wann es speichert.
 
-Streamlit hält Entwurf, gespeicherte Vergleichskopie, aktuelle Auswahl und Tabellenrevision in `session_state`. Der Wechsel zu einer anderen Abrechnung wird bei offenen Änderungen abgefangen. Ein Tab-Neuladen verliert dagegen ungespeicherte Sitzungsdaten. Diese Einschränkung bleibt ausdrücklich sichtbar und dokumentiert.
+Streamlit hält Entwurf, gespeicherte Vergleichskopie, aktuelle Auswahl und Tabellenrevision in `session_state`. Der Wechsel zu einer anderen Abrechnung oder Ansicht wird bei offenen Änderungen abgefangen. `ui.person_tasks` hält vollständige Entwürfe je Arbeitsmappe und zeigt über die gemeinsame Fachfunktion `person_tasks` eine gefilterte Personenansicht aus allen Abrechnungen. Zusammengesetzte Anzeige-IDs werden vor Änderungen wieder auf Abrechnung und Buchung aufgeteilt. Die Speicherung betrifft nur geänderte Arbeitsmappen; schlägt eine spätere Speicherung fehl, bleiben bereits geschriebene Arbeitsmappen gespeichert und die übrigen Entwürfe erhalten. Ein Tab-Neuladen verliert dagegen ungespeicherte Sitzungsdaten. Diese Einschränkung bleibt ausdrücklich sichtbar und dokumentiert.
 
 Die eigene Tabellenkomponente ist weiterhin erforderlich: Native Auswahlfelder ermöglichen die gewünschte Ein-Klick-Bedienung. Bestehende HTML-Steuerelemente bleiben bei normalen Änderungen erhalten. Nach Verwerfen, Laden oder Sammelabschluss wird die Tabellenrevision erneuert, damit alte Komponentenänderungen nicht erneut angewendet werden. Die Assets werden als Paketressourcen ausgeliefert.
+
+Die EUR-Bestätigung verwendet eine gesonderte Anfrage mit eindeutiger ID. Der Service schreibt gezielt nur diesen Betrag und die Prüfkennzeichnung; der UI-Adapter gleicht diese Felder in Entwurf und Vergleichskopie ab. Erst die zugehörige Erfolgsantwort bewegt den Fokus zum nächsten angezeigten EUR-Feld. Fehler halten ihn im aktuellen Feld. Die Tabellenrevision wird durch eine EUR-Bestätigung nicht erneuert; normale Entwurfsänderungen werden dabei nicht pauschal gespeichert.
 
 ## Datenfluss
 
@@ -44,6 +46,8 @@ flowchart TD
 ```
 
 Der Import verarbeitet pro Auftrag eine PDF nach der anderen. Er arbeitet mit einer temporären Kopie der Eingabe, damit Hash und erkannte Daten zur gleichen Dateiversion gehören. Ein bereits bekannter SHA256 wird übersprungen. Nur vollständig erkannte Seiten und Arbeitsmappen mit Buchungen werden registriert. Prüfprobleme bleiben erhalten und müssen kontrolliert werden.
+
+Die Quellverzeichnisse werden dem Import ausdrücklich als `input_dirs` übergeben. Die Oberfläche verwendet dafür die rekursiv zu verarbeitenden Mastercard- und Kontoauszugspfade aus `[paths]`; die DATEV-Quelle ist noch keinem Reader zugeordnet. Persistenzverzeichnis und Quellordner sind unabhängig voneinander.
 
 ## Zwei Python-Umgebungen
 

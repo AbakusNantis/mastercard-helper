@@ -2,6 +2,7 @@
 from io import BytesIO
 from openpyxl import Workbook
 from .storage import append
+from .domain import EUR_CHECKED
 
 
 def export_missing_receipts(service, person, selected):
@@ -19,7 +20,7 @@ def export_missing_receipts(service, person, selected):
     columns = ['Abrechnung']
     for row in combined:
         for key in row:
-            if key not in columns and key != 'ID' and not key.startswith('Quelle:'):
+            if key not in columns and key not in ('ID', EUR_CHECKED) and not key.startswith('Quelle:'):
                 columns.append(key)
     if len(columns) == 1:
         columns += ['Status', 'Person', 'Notiz']

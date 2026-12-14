@@ -108,3 +108,65 @@ def test_statement_choices_sorted_alphabetically(tmp_path):
     assert selector.options[1].startswith('zebra November')
     export = next(m for m in app.multiselect if m.label == 'Abrechnungen für den Export')
     assert export.options == ['Alpha Dezember', 'zebra November']
+
+
+def test_person_tasks_cover_all_statements_and_keep_filtered_edits(tmp_path):
+    from copy import deepcopy
+    from mastercard_helper.ui.person_tasks import person_task_rows
+    store = seed(tmp_path)
+    entries = store.list_statements()
+    for entry in entries:
+        rows, _ = store.read_statement(entry['ID'])
+        rows[0].update(Person='Henrik', Status='angefragt')
+        rows[1].update(Person='Henrik', Status='erledigt')
+        store.save_statement(entry['ID'], rows)
+    app = AppTest.from_function(ui_entry, args=(str(store.data_dir),)).run()
+    app.radio[0].set_value('Aufgaben je Person').run()
+    next(s for s in app.selectbox if s.label == 'Aufgaben für Person').select('Henrik').run()
+    assert not app.exception
+    drafts = deepcopy(app.session_state.task_drafts)
+    visible = person_task_rows(store, entries, drafts, 'Henrik')
+    assert len(visible) == 2
+    assert {row['Abrechnung'] for row in visible} == {'0', '1'}
+    assert len(person_task_rows(store, entries, drafts, 'Henrik', status='Alle')) == 4
+    for entry in entries:
+        drafts[entry['ID']][0].update(Status='erledigt', Notiz=f"Fertig {entry['Name']}")
+    app.session_state.task_drafts = drafts
+    # Completed rows disappear from the default filter but are still saved.
+    next(s for s in app.selectbox if s.label == 'Aufgaben für Person').select('Bastian').run()
+    next(b for b in app.button if b.label == 'Änderungen speichern').click().run()
+    assert not app.exception
+    for entry in entries:
+        rows, _ = store.read_statement(entry['ID'])
+        assert rows[0]['Status'] == 'erledigt'
+        assert rows[0]['Notiz'] == f"Fertig {entry['Name']}"
+        assert rows[1]['Status'] == 'erledigt' and rows[1]['Notiz'] == ''
+
+
+def test_view_switch_preserves_unsaved_drafts_until_discard(tmp_path):
+    store = seed(tmp_path)
+    app = AppTest.from_function(ui_entry, args=(str(store.data_dir),)).run()
+    app.radio[0].set_value('Aufgaben je Person').run()
+    ident = store.list_statements()[0]['ID']
+    drafts = app.session_state.task_drafts
+    drafts[ident][0]['Notiz'] = 'Ungespeichert'
+    app.session_state.task_drafts = drafts
+    app.radio[0].set_value('Abrechnung').run()
+    assert app.warning
+    assert app.session_state.active_view == 'Aufgaben je Person'
+    next(b for b in app.button if b.label == 'Verwerfen und Ansicht wechseln').click().run()
+    assert not app.exception
+    assert app.session_state.active_view == 'Abrechnung'
+    assert store.read_statement(ident)[0][0]['Notiz'] == ''
+
+
+def test_person_tasks_keep_eigenbeleg_and_qualify_ids(tmp_path):
+    from mastercard_helper.ui.person_tasks import person_task_rows
+    store = seed(tmp_path)
+    entries = store.list_statements()
+    drafts = {entry['ID']: [{'ID': 'same-booking-id', 'Status': 'Eigenbeleg', 'Person': 'Bastian'}]
+              for entry in entries}
+    visible = person_task_rows(store, entries, drafts, 'Bastian')
+    assert len({row['ID'] for row in visible}) == 2
+    assert len(visible) == 2
+    assert len(person_task_rows(store, entries, drafts, 'Bastian', search='0')) >= 1

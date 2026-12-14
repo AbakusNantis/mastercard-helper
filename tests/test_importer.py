@@ -42,7 +42,11 @@ def test_successful_worker_registers_and_identical_pdf_is_skipped(tmp_path, monk
     from conftest import seed_statement
     service = ReceiptService(tmp_path / 'data')
     seed_statement(ReceiptService(tmp_path / 'seed-data'), tmp_path)
-    (service.inbox / 'fixture.pdf').write_bytes(b'original input')
+    card, bank = tmp_path / 'card', tmp_path / 'bank'
+    (card / '2026').mkdir(parents=True)
+    bank.mkdir()
+    (card / '2026' / 'fixture.pdf').write_bytes(b'original input')
+    (bank / 'same-content.PDF').write_bytes(b'original input')
     calls = []
 
     class SuccessfulWorker:
@@ -65,12 +69,12 @@ def test_successful_worker_registers_and_identical_pdf_is_skipped(tmp_path, monk
             return 0
 
     monkeypatch.setattr('mastercard_helper.importer.subprocess.Popen', SuccessfulWorker)
-    job = service.import_pdfs(import_settings)
+    job = service.import_pdfs(import_settings, input_dirs=[card, bank])
     assert 'FEHLER' not in job.snapshot()[1]
     assert len(service.list_statements()) == 1
     rows, _ = service.read_statement(service.list_statements()[0]['ID'])
     assert rows[0]['Status'] == 'offen'
-    repeated = service.import_pdfs(import_settings)
+    repeated = service.import_pdfs(import_settings, input_dirs=[card, bank])
     assert 'übersprungen' in repeated.snapshot()[1]
     assert len(calls) == 1
 

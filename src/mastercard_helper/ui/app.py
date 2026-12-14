@@ -7,6 +7,7 @@ from mastercard_helper.domain import STATUSES
 from mastercard_helper.service import ReceiptService
 from mastercard_helper.config import load_settings
 from mastercard_helper.ui.booking_table import render_table
+from mastercard_helper.ui.person_tasks import load_tasks, render_person_tasks, save_tasks, tasks_dirty
 
 @st.cache_resource
 def import_job():
@@ -60,7 +61,33 @@ def main(settings=None, service=None):
         st.stop()
 
     render_import(service, settings)
-    render_statement(service, entries, people)
+    selected_view = st.radio('Ansicht', ['Abrechnung', 'Aufgaben je Person'], horizontal=True)
+    current_view = st.session_state.setdefault('active_view', 'Abrechnung')
+    if selected_view != current_view:
+        changed = tasks_dirty() if current_view == 'Aufgaben je Person' else dirty()
+        if changed:
+            st.warning('Die bisherige Ansicht enthält ungespeicherte Änderungen. Bitte vor dem Wechsel speichern oder verwerfen.')
+            save, discard = st.columns(2)
+            if save.button('Speichern und Ansicht wechseln'):
+                saved = save_tasks(service, entries) if current_view == 'Aufgaben je Person' else save_draft(service)
+                if saved:
+                    st.rerun()
+            if discard.button('Verwerfen und Ansicht wechseln'):
+                if current_view == 'Aufgaben je Person':
+                    load_tasks(service, entries)
+                else:
+                    load_draft(service, st.session_state.active)
+                st.rerun()
+            st.stop()
+        if selected_view == 'Aufgaben je Person':
+            load_tasks(service, entries)
+        elif 'active' in st.session_state:
+            load_draft(service, st.session_state.active)
+        st.session_state.active_view = selected_view
+    if selected_view == 'Aufgaben je Person':
+        render_person_tasks(service, entries, people)
+    else:
+        render_statement(service, entries, people)
     render_export(service, entries, people)
     render_people(service)
 
@@ -70,11 +97,20 @@ def render_import(service, settings):
     with st.expander('PDFs importieren'):
         if settings.import_error:
             st.info(settings.import_error)
-        st.write('PDFs in diesen Ordner legen:')
-        st.code(str(service.inbox), language=None)
+        if settings.paths_error:
+            st.error(settings.paths_error)
+        if settings.paths:
+            for label, folder in [('Mastercard', settings.paths.mastercard),
+                                  ('Kontoauszüge', settings.paths.kontoauszuege),
+                                  ('DATEV-Export (Eingabe, noch ohne Verarbeitung)', settings.paths.datev_export)]:
+                st.text(f'{label}: {folder}')
+        elif not settings.paths_error:
+            st.write('PDF-Eingang (bisherige Konfiguration):')
+            st.code(str(service.inbox), language=None)
         running, _ = job.snapshot()
-        if st.button('Eingangsordner importieren', disabled=running or settings.pdf_import is None):
-            job.start(service, settings.pdf_import)
+        if st.button('Eingangsordner importieren', disabled=running or settings.pdf_import is None or bool(settings.paths_error)):
+            job.start(service, settings.pdf_import,
+                      input_dirs=settings.paths.input_dirs if settings.paths else None)
 
         @st.fragment(run_every=2)
         def import_status():
@@ -164,7 +200,13 @@ def render_statement(service, entries, people):
         st.caption(f"{service.open_count(rows)} von {len(rows)} Buchungen offen · {len(displayed)} angezeigt")
         if displayed:
             key = f'editor_{ident}_{st.session_state.epoch}'
-            render_table(displayed, people, STATUSES, key, capture_changes)
+            def confirm_eur(payload):
+                amount = service.confirm_eur_amount(ident, payload['id'], payload['value'])
+                st.session_state.draft = service.reconcile_eur_confirmation(st.session_state.draft, payload['id'], amount)
+                st.session_state.saved = service.reconcile_eur_confirmation(st.session_state.saved, payload['id'], amount)
+                st.session_state.pop('edit_error', None)
+                return amount
+            render_table(displayed, people, STATUSES, key, capture_changes, confirm_eur)
         else:
             st.info('Keine Buchungen für diese Filter.')
 
@@ -176,6 +218,7 @@ def render_statement(service, entries, people):
             st.rerun()
         c.caption('Ungespeicherte Änderungen' if dirty() else 'Alle Änderungen gespeichert')
         st.caption('Datumsangaben bei Korrekturen als JJJJ-MM-TT eingeben. Vor dem Schließen des Browser-Tabs speichern.')
+        st.caption('Betrag in EUR: Return speichert nur diesen Betrag samt Prüfbestätigung und springt zur nächsten Zeile. ✓ = manuell geprüft.')
 
         with st.expander('Prüfhinweise und Originaldaten'):
             if issues:

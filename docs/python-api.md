@@ -29,6 +29,8 @@ matching = service.filter_bookings(rows, search="hotel")
 
 Bei Filtern bedeutet `None` keine Einschränkung; `person=""` wählt Buchungen ohne Zuweisung. Die Suche ignoriert Groß-/Kleinschreibung. Filterergebnisse sind Kopien, keine versteckten Änderungen an den Eingabedaten. `read_statement` liefert gespeicherte Werte einschließlich Korrekturen und die Prüfhinweise der Erkennung. Es bestätigt deren Richtigkeit nicht.
 
+`person_tasks(statements, drafts, person="Bastian")` führt offene Zuweisungen aus mehreren Abrechnungen zusammen. `drafts` ordnet jeder Abrechnungs-ID die vollständige Buchungsliste zu. Die Ergebnisse enthalten den Abrechnungsnamen und eine kombinierte `ID` im Format `Abrechnungs-ID:Buchungs-ID`; diese Anzeige-IDs nicht an `save_statement` übergeben. `include_completed=True` schließt erledigte Buchungen ein; `status` und `search` filtern zusätzlich. Eingabedaten bleiben unverändert.
+
 ## Bearbeiten und ausdrücklich speichern
 
 ```python
@@ -41,7 +43,22 @@ if service.has_changes(edited, rows):
 
 `apply_changes` gibt einen neuen Entwurf zurück und verändert die Eingabeliste nicht. Unbekannte IDs, ungültige Status, unbekannte Personen und ungültige korrigierte Zahlen führen zu `ValueError`. ID, Quellenangaben und Prüfhinweise sind nicht bearbeitbar. Die Speicherung validiert den gesamten Entwurf erneut gegen die Originalarbeitsmappe. Buchungen dürfen weder ergänzt noch entfernt werden.
 
-`Person=""` entfernt eine Zuweisung. Gültige Status sind `offen`, `angefragt` und `erledigt`. Datumsänderungen werden als `JJJJ-MM-TT` angegeben. Zahlenkorrekturen unterstützen Dezimalkommas und nachgestellte Vorzeichen wie `127,50 +`. Unveränderte, unklare Originalwerte bleiben erhalten und blockieren reine Statusänderungen nicht.
+Auch `Betrag in EUR geprüft` ist keine frei bearbeitbare Eingabe. Die Prüfbestätigung wird durch die gezielte Bestätigungsfunktion gesetzt.
+
+`Person=""` entfernt eine Zuweisung. Gültige Status sind `offen`, `angefragt`, `Eigenbeleg` und `erledigt`. `Eigenbeleg` setzt die Person automatisch auf `Bastian`, sowohl bei `apply_changes` als auch beim direkten Speichern. Eine abweichende Person wird bei diesem Status überschrieben. `list_people()` enthält Bastian auch dann, wenn der Name noch nicht in der vorhandenen Personenarbeitsmappe steht. Bestehende Namen wie Basti bleiben erhalten. Datumsänderungen werden als `JJJJ-MM-TT` angegeben. Zahlenkorrekturen unterstützen Dezimalkommas und nachgestellte Vorzeichen wie `127,50 +`. Unveränderte, unklare Originalwerte bleiben erhalten und blockieren reine Statusänderungen nicht.
+
+## EUR-Beträge einzeln bestätigen
+
+```python
+amount = service.confirm_eur_amount(statement["ID"], rows[0]["ID"], "127,50 +")
+assert amount == 127.5
+```
+
+Diese Funktion liest die gespeicherte Abrechnung, prüft den Wert und speichert unter einer Schreibsperre nur `Betrag in EUR` und die Prüfbestätigung der betreffenden Buchung. Sie nimmt keinen gesamten Entwurf entgegen und speichert deshalb keine anderen offenen Änderungen. Sie ist auch bei unverändert bestätigten Beträgen wirksam. Die Abrechnung muss eine exakt so benannte EUR-Spalte besitzen; andere Betragsfelder werden nicht automatisch zugeordnet.
+
+Leere Werte, ungültige Zahlen, unbekannte IDs und fehlende EUR-Spalten führen zu `ValueError`. Bei Datei- oder Speicherfehlern bleibt die bisherige Arbeitsmappe erhalten. Die Prüfbestätigung steht als boolesches Feld `Betrag in EUR geprüft` in den gelesenen Buchungen. Alte Dateien ohne Prüfspalte liefern `False`.
+
+Für Oberflächen mit getrenntem Entwurf und gespeicherter Vergleichskopie kann nach erfolgreichem Schreiben `reconcile_eur_confirmation(rows, booking_id, amount)` auf beide Listen angewendet werden. Die Funktion gibt jeweils eine Kopie zurück und gleicht nur den bestätigten EUR-Betrag samt Kennzeichnung ab. Andere Felder bleiben unverändert. Spätere Änderungen eines bestätigten Betrags setzen dessen Prüfkennzeichnung wieder zurück; eine normale Gesamtspeicherung bestätigt keine Beträge automatisch.
 
 ## Sammelabschluss und Personen
 
@@ -76,13 +93,20 @@ from mastercard_helper.config import load_settings
 settings = load_settings(Path.cwd())
 if settings.pdf_import is None:
     raise RuntimeError(settings.import_error)
+if settings.paths_error:
+    raise RuntimeError(settings.paths_error)
 
-job = service.import_pdfs(settings.pdf_import)  # Wartet auf das Ende des Auftrags.
+job = service.import_pdfs(
+    settings.pdf_import,
+    input_dirs=settings.paths.input_dirs if settings.paths else None,
+)  # Wartet auf das Ende des Auftrags.
 running, log = job.snapshot()
 print(log)
 ```
 
 `background=True` startet denselben Auftrag in einem Hintergrundthread; `snapshot()` liefert dessen Laufstatus und Protokoll. Ein Hintergrundauftrag muss in einem weiterlaufenden Prozess leben. Wird der Hauptprozess beendet, ist kein dauerhaft laufender Importdienst garantiert.
+
+`input_dirs` akzeptiert mehrere Verzeichnisse, die rekursiv durchsucht werden. Ohne Parameter wird aus Kompatibilitätsgründen `service.inbox` verwendet. Bei geladenen `[paths]` liefert `settings.paths.input_dirs` ausschließlich Mastercard und Kontoauszüge; `settings.paths.datev_export` steht getrennt für zukünftige DATEV-Verarbeitung bereit. Die Einstellungen werden nicht implizit innerhalb des Service geladen.
 
 Dateifehler werden pro PDF protokolliert, damit weitere Dateien verarbeitet werden. Auch beim synchronen Import deshalb das Protokoll auf `FEHLER` prüfen. Die Registrierung einer bereits mit Nantislib erzeugten Arbeitsmappe ist separat über `register_import(pdf_path, workbook_path)` möglich; diese Funktion benötigt keine GPU.
 

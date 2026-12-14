@@ -7,9 +7,10 @@ import tempfile
 import uuid
 
 from openpyxl import Workbook, load_workbook
+from .domain import TRACKING_FIELDS
 
 TRACKING = 'Bearbeitung'
-HEADERS = ['ID', 'Status', 'Person', 'Notiz', 'Korrekturen']
+HEADERS = list(TRACKING_FIELDS)
 
 
 def text_cell(cell, value):
@@ -132,7 +133,7 @@ class Store:
                 ws = wb.create_sheet(TRACKING)
                 append(ws, HEADERS)
                 for _ in range(2, wb['Buchungen'].max_row + 1):
-                    append(ws, [uuid.uuid4().hex, 'offen', '', '', '{}'])
+                    append(ws, [uuid.uuid4().hex, 'offen', '', '', '{}', False])
                 atomic_save(wb, self.statements / f'{ident}.xlsx')
             finally:
                 wb.close()
@@ -164,6 +165,8 @@ class Store:
         wb = load_workbook(path)
         try:
             ws = wb[TRACKING]
+            for column, header in enumerate(HEADERS, 1):
+                text_cell(ws.cell(1, column), header)
             ws.delete_rows(2, ws.max_row)
             for values in rows:
                 append(ws, values)

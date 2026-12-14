@@ -22,10 +22,23 @@ class ImportSettings:
 
 
 @dataclass(frozen=True)
+class DataPaths:
+    mastercard: Path
+    kontoauszuege: Path
+    datev_export: Path
+
+    @property
+    def input_dirs(self):
+        return (self.mastercard, self.kontoauszuege)
+
+
+@dataclass(frozen=True)
 class Settings:
     project_dir: Path
     pdf_import: ImportSettings | None = None
     import_error: str | None = None
+    paths: DataPaths | None = None
+    paths_error: str | None = None
 
     @property
     def data_dir(self):
@@ -39,10 +52,25 @@ def load_settings(project_dir=None):
     if not path.exists():
         return Settings(root, import_error='PDF-Import nicht eingerichtet. config.example.toml nach config.toml kopieren und Pfade anpassen.')
     try:
-        values = tomllib.loads(path.read_text(encoding='utf-8'))['import']
+        config = tomllib.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError) as exc:
+        return Settings(root, import_error=f'Konfiguration nicht lesbar: {exc}', paths_error=str(exc))
+    sources, sources_error = None, None
+    if 'paths' in config:
+        try:
+            values = config['paths']
+            for key in ('mastercard', 'kontoauszuege', 'datev_export'):
+                if not isinstance(values[key], str) or not values[key].strip():
+                    raise ValueError(f'paths.{key} muss einen nicht leeren Ordnerpfad enthalten.')
+            sources = DataPaths(**{key: (root / values[key]).resolve()
+                                   for key in ('mastercard', 'kontoauszuege', 'datev_export')})
+        except (ValueError, KeyError, TypeError) as exc:
+            sources_error = f'Datenpfade ungültig: {exc}'
+    try:
+        values = config['import']
         paths = {key: (root / Path(values[key])).resolve() for key in ('python', 'library', 'model', 'ocr')}
         settings = ImportSettings(**paths)
         settings.validate()
-        return Settings(root, pdf_import=settings)
+        return Settings(root, pdf_import=settings, paths=sources, paths_error=sources_error)
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        return Settings(root, import_error=f'PDF-Import nicht verfügbar: {exc}')
+        return Settings(root, import_error=f'PDF-Import nicht verfügbar: {exc}', paths=sources, paths_error=sources_error)
